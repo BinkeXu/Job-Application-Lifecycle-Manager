@@ -3,10 +3,9 @@ import signal
 import sys
 import subprocess
 import customtkinter as ctk
-from app.core.config_mgr import is_config_complete
+from app.core.config_mgr import is_config_complete, is_ai_enabled
 from app.gui.setup_wizard import SetupWizard
 from app.core.database import init_db
-from app.core.service_mgr import ServiceManager
 
 # This is the entry point of the entire JALM application.
 # It creates the main window and manages the app's overall lifecycle.
@@ -39,18 +38,12 @@ class JALMApp(ctk.CTk):
         # This creates the necessary SQLite tables if they don't exist yet.
         init_db()
 
-        # 3. Hybrid Sync & AI Startup
-        # We start the .NET background service right away.
-        # This service handles real-time folder watching and document generation.
-        # We also attempt to spin up Ollama silently in the background.
-        self.ollama_proc = self.start_ollama()
-        self.service_mgr = ServiceManager()
-        self.service_mgr.start_service()
+        # 3. Optional AI Startup (Pure-Python Option B: no external .NET service required)
+        # Only spawn Ollama silently if the user explicitly enabled AI features in Settings.
+        self.ollama_proc = self.start_ollama() if is_ai_enabled() else None
 
         # 4. Safe Shutdown
-        # 'atexit' ensures that when the user closes this Python app, 
-        # the background .NET service and the started Ollama server are stopped automatically.
-        atexit.register(self.service_mgr.stop_service)
+        # 'atexit' ensures that if this app started Ollama, it stops automatically on exit.
         atexit.register(self.stop_ollama)
         
         # Bind close handler to ensure clean shutdown

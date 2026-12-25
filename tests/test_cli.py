@@ -170,3 +170,17 @@ def test_cli_stats(cli_env, capsys, monkeypatch):
     stats = json.loads(capsys.readouterr().out)
     assert "total_applications" in stats
     assert "active_interviews" in stats
+    assert "offers" in stats
+    assert "ghosted_30d" in stats
+
+
+def test_cli_list_time_filter(cli_env, capsys, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["jalm", "add", "-c", "RecentCo", "-r", "SWE", "--json"])
+    assert main() == 0
+    capsys.readouterr()
+
+    monkeypatch.setattr("sys.argv", ["jalm", "list", "--time-filter", "30 Days", "--json"])
+    assert main() == 0
+    apps = json.loads(capsys.readouterr().out)
+    assert len(apps) == 1
+    assert apps[0]["company_name"] == "RecentCo"

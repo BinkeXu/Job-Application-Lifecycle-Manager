@@ -3,8 +3,10 @@ import threading
 from datetime import datetime, timedelta
 from tkinter import messagebox
 from ..core.database import get_analytics_data, get_interviews_secured_count, get_detailed_analytics
+from ..core.config_mgr import is_ai_enabled
 from .report_dialog import ReportDialog
 from .calendar_dialog import CalendarDialog
+from ..utils.window_mgr import open_singleton_window
 
 class AnalyticsSummaryDialog(ctk.CTkToplevel):
     """
@@ -241,19 +243,31 @@ class AnalyticsSummaryDialog(ctk.CTkToplevel):
         self.refresh_summary()
 
     def open_custom_range_picker(self):
-        """Opens a sequential start & end calendar picker for a custom date range."""
+        """Opens labelled start & end calendar pickers and auto-swaps reversed ranges (single window)."""
         def on_start_chosen(start_str):
             def on_end_chosen(end_str):
-                self.start_date = start_str
-                self.end_date = end_str
-                self.range_text = f"{start_str} to {end_str}"
+                if end_str < start_str:
+                    start_final, end_final = end_str, start_str
+                else:
+                    start_final, end_final = start_str, end_str
+                self.start_date = start_final
+                self.end_date = end_final
+                self.range_text = f"{start_final} to {end_final}"
                 try:
                     self.timeframe_seg.set("")
                 except Exception:
                     pass
                 self.refresh_summary()
-            CalendarDialog(self, on_end_chosen, start_str)
-        CalendarDialog(self, on_start_chosen)
+            open_singleton_window(
+                self, "custom_calendar",
+                lambda: CalendarDialog(self, on_end_chosen, start_str, title="Select End Date"),
+                replace_if_tag_differs="end",
+            )
+        open_singleton_window(
+            self, "custom_calendar",
+            lambda: CalendarDialog(self, on_start_chosen, title="Select Start Date"),
+            replace_if_tag_differs="start",
+        )
 
     def refresh_summary(self):
         """Queries the database with the active date filter and updates all metrics."""
@@ -299,7 +313,9 @@ class AnalyticsSummaryDialog(ctk.CTkToplevel):
         
         def fetch():
             try:
-                metrics = get_detailed_analytics(self.start_date, self.end_date, skip_llm=True)
+                metrics = get_detailed_analytics(
+                    self.start_date, self.end_date, skip_llm=not is_ai_enabled()
+                )
                 if self.winfo_exists():
                     self.after(0, self._show_report, metrics)
             except Exception as e:
@@ -316,8 +332,15 @@ class AnalyticsSummaryDialog(ctk.CTkToplevel):
         self.grab_release()
         self.withdraw()
         
-        # 2. Launch ReportDialog as a top-level window
-        report = ReportDialog(self.master, metrics, self.range_text)
+        # 2. Launch ReportDialog as a singleton top-level window (passing date bounds for live refresh)
+        report, _ = open_singleton_window(
+            self.master, "full_report",
+            lambda: ReportDialog(
+                self.master, metrics, self.range_text,
+                start_date=self.start_date, end_date=self.end_date
+            ),
+            set_transient=False,
+        )
         report.lift()
         report.focus_force()
         
@@ -344,7 +367,11 @@ class AnalyticsSummaryDialog(ctk.CTkToplevel):
         self.withdraw()
         
         from .analytics_view import AnalyticsDashboard
-        dash = AnalyticsDashboard(self.master, start_date=self.start_date, end_date=self.end_date)
+        dash, _ = open_singleton_window(
+            self.master, "visual_charts",
+            lambda: AnalyticsDashboard(self.master, start_date=self.start_date, end_date=self.end_date),
+            set_transient=False,
+        )
         dash.lift()
         dash.focus_force()
         

@@ -80,10 +80,18 @@ class ServiceManager:
             env = os.environ.copy()
             env["JALM_CONFIG_DIR"] = executable_dir
 
+            # Cap log file growth at 512 KB so background logs never grow unbounded
+            stdout_log = os.path.join(executable_dir, "jalm_service_stdout.txt")
+            stderr_log = os.path.join(executable_dir, "jalm_service_stderr.txt")
+            for log_file in (stdout_log, stderr_log):
+                if os.path.exists(log_file) and os.path.getsize(log_file) > 512 * 1024:
+                    with open(log_file, "w", encoding="utf-8"):
+                        pass
+
             # CREATE_NO_WINDOW (0x08000000) makes the process run invisibly.
             # This is important so the user doesn't see a random black box.
-            self._stdout_handle = open(os.path.join(executable_dir, "jalm_service_stdout.txt"), "a")
-            self._stderr_handle = open(os.path.join(executable_dir, "jalm_service_stderr.txt"), "a")
+            self._stdout_handle = open(stdout_log, "a")
+            self._stderr_handle = open(stderr_log, "a")
             self._process = subprocess.Popen(
                 [str(service_path)],
                 creationflags=0x08000000,

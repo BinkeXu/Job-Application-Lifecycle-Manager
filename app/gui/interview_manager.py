@@ -4,11 +4,13 @@ from ..core.file_ops import append_interview_note
 from tkinter import simpledialog, messagebox
 
 class InterviewManager(ctk.CTkToplevel):
-    def __init__(self, parent, app_id, company, role):
+    def __init__(self, parent, app_id, company, role, on_close_callback=None):
         super().__init__(parent)
         self.title(f"Interviews - {company} ({role})")
         self.geometry("600x500")
         self.app_id = app_id
+        self.on_close_callback = on_close_callback
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
         
         # Make it modal
         self.transient(parent)
@@ -16,6 +18,14 @@ class InterviewManager(ctk.CTkToplevel):
 
         self.setup_ui()
         self.refresh_list()
+
+    def _on_close(self):
+        if self.on_close_callback:
+            try:
+                self.on_close_callback()
+            except Exception:
+                pass
+        self.destroy()
 
     def setup_ui(self):
         self.grid_columnconfigure(0, weight=1)

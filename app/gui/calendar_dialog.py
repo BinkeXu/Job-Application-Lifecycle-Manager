@@ -7,10 +7,10 @@ class CalendarDialog(ctk.CTkToplevel):
     A custom modal dialog for selecting a date.
     Implements a calendar view using the standard 'calendar' module.
     """
-    def __init__(self, parent, callback, initial_date=None):
+    def __init__(self, parent, callback, initial_date=None, title="Select Date"):
         super().__init__(parent)
         self.callback = callback
-        self.title("Select Date")
+        self.title(title)
         self.geometry("300x300")
         self.resizable(False, False)
         
@@ -30,7 +30,18 @@ class CalendarDialog(ctk.CTkToplevel):
         self.selected_month = self.current_date.month if initial_date else None
         self.selected_year = self.current_date.year if initial_date else None
         
+        # Center relative to parent so the calendar opens directly in view
+        self.update_idletasks()
+        try:
+            x = max(0, parent.winfo_rootx() + (parent.winfo_width() // 2) - 150)
+            y = max(0, parent.winfo_rooty() + (parent.winfo_height() // 2) - 150)
+            self.geometry(f"+{x}+{y}")
+        except Exception:
+            pass
+
         self.setup_ui()
+        from ..utils.window_mgr import bring_to_front
+        bring_to_front(self, parent, set_transient=True)
         self.grab_set() # Modal
         
     def setup_ui(self):

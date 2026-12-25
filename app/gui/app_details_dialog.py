@@ -1,8 +1,16 @@
 import os
 import customtkinter as ctk
 from tkinter import messagebox, Menu
-from ..core.database import get_application_by_id, update_application_status, update_application_job_description, get_interviews
+from ..core.database import (
+    get_application_by_id,
+    update_application_status,
+    update_application_job_description,
+    update_application_skills,
+    get_interviews,
+)
 from ..core.file_ops import open_folder, save_job_description_file
+from ..core.strategy import parse_stored_skills, extract_skills_offline
+from ..utils.window_mgr import open_singleton_window
 
 class AppDetailsDialog(ctk.CTkToplevel):
     """
@@ -51,7 +59,7 @@ class AppDetailsDialog(ctk.CTkToplevel):
 
     def setup_ui(self):
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
+        self.grid_rowconfigure(3, weight=1)
 
         # 1. Header Frame (Company, Role, Status)
         header_frame = ctk.CTkFrame(self)
@@ -110,9 +118,39 @@ class AppDetailsDialog(ctk.CTkToplevel):
         )
         self.btn_open_folder.pack(side="right", padx=10, pady=8)
 
+        # 2.5 Skills Editor Bar
+        skills_frame = ctk.CTkFrame(self)
+        skills_frame.grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 10))
+        ctk.CTkLabel(skills_frame, text="Skills:", font=("Arial", 12, "bold")).pack(side="left", padx=(15, 6), pady=8)
+
+        stored_skills = parse_stored_skills(self.app_data.get("extracted_skills"))
+        offline_hint = ""
+        if not stored_skills:
+            detected = extract_skills_offline(self.app_data.get("job_description") or "", self.role)
+            if detected:
+                offline_hint = "Auto-detected: " + ", ".join(detected[:8])
+        self.skills_entry = ctk.CTkEntry(
+            skills_frame,
+            placeholder_text=offline_hint or "Comma-separated (e.g. Python, SQL, Databricks)",
+        )
+        if stored_skills:
+            self.skills_entry.insert(0, ", ".join(stored_skills))
+        self.skills_entry.pack(side="left", fill="x", expand=True, padx=5, pady=8)
+
+        self.btn_save_skills = ctk.CTkButton(
+            skills_frame,
+            text="Save Skills",
+            width=95,
+            height=28,
+            fg_color="#0891B2",
+            hover_color="#0E7490",
+            command=self.on_save_skills,
+        )
+        self.btn_save_skills.pack(side="right", padx=10, pady=8)
+
         # 3. Job Description Editor Area
         jd_frame = ctk.CTkFrame(self)
-        jd_frame.grid(row=2, column=0, sticky="nsew", padx=20, pady=(0, 10))
+        jd_frame.grid(row=3, column=0, sticky="nsew", padx=20, pady=(0, 10))
         jd_frame.grid_columnconfigure(0, weight=1)
         jd_frame.grid_rowconfigure(1, weight=1)
 
@@ -149,7 +187,7 @@ class AppDetailsDialog(ctk.CTkToplevel):
 
         # 4. Footer Actions
         footer_frame = ctk.CTkFrame(self, fg_color="transparent")
-        footer_frame.grid(row=3, column=0, sticky="ew", padx=20, pady=(0, 15))
+        footer_frame.grid(row=4, column=0, sticky="ew", padx=20, pady=(0, 15))
 
         # Interview shortcut
         interviews = get_interviews(self.app_id)
@@ -220,14 +258,32 @@ class AppDetailsDialog(ctk.CTkToplevel):
             hover = ["#36719F", "#27577D"]
         self.status_menu.configure(fg_color=color, button_color=color, button_hover_color=hover)
 
+    def on_save_skills(self):
+        """Saves comma-separated skills for this application."""
+        raw = self.skills_entry.get()
+        skills_list = [s.strip() for s in (raw or "").split(",") if s.strip()]
+        try:
+            cleaned = update_application_skills(self.app_id, skills_list)
+            self.skills_entry.delete(0, "end")
+            if cleaned:
+                self.skills_entry.insert(0, ", ".join(cleaned))
+            messagebox.showinfo("Saved", f"Saved {len(cleaned)} skill(s).", parent=self)
+            if self.on_refresh_callback:
+                self.on_refresh_callback()
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to save skills: {e}", parent=self)
+
     def on_save_jd(self):
-        """Saves current textbox contents to both DB and job_description.txt."""
+        """Saves current textbox contents (and any typed skills) to both DB and job_description.txt."""
         content = self.jd_textbox.get("1.0", "end-1c").strip()
         try:
             update_application_job_description(self.app_id, content)
+            if hasattr(self, "skills_entry"):
+                skills_list = [s.strip() for s in (self.skills_entry.get() or "").split(",") if s.strip()]
+                update_application_skills(self.app_id, skills_list)
             if self.folder_path and os.path.exists(self.folder_path):
                 save_job_description_file(self.folder_path, content)
-            messagebox.showinfo("Saved", "Job description updated successfully!", parent=self)
+            messagebox.showinfo("Saved", "Job description and skills updated successfully!", parent=self)
             if self.on_refresh_callback:
                 self.on_refresh_callback()
         except Exception as e:
@@ -252,12 +308,21 @@ class AppDetailsDialog(ctk.CTkToplevel):
         except Exception as e:
             messagebox.showerror("Error", f"Could not open folder: {e}", parent=self)
 
+    def _refresh_interview_count(self):
+        try:
+            if self.winfo_exists():
+                interviews = get_interviews(self.app_id)
+                self.btn_interviews.configure(text=f"🎤 View / Log Interviews ({len(interviews)})")
+        except Exception:
+            pass
+
     def on_open_interviews(self):
         from .interview_manager import InterviewManager
-        InterviewManager(self, self.app_id, self.company, self.role)
-        # Update interview count on modal after closing interviews
-        interviews = get_interviews(self.app_id)
-        self.btn_interviews.configure(text=f"🎤 View / Log Interviews ({len(interviews)})")
+        open_singleton_window(
+            self, "interviews",
+            lambda: InterviewManager(self, self.app_id, self.company, self.role, on_close_callback=self._refresh_interview_count),
+            replace_if_tag_differs=self.app_id,
+        )
 
     def setup_textbox_context_menu(self, textbox):
         """Attaches standard Cut/Copy/Paste/Select-All context menu to the textbox."""

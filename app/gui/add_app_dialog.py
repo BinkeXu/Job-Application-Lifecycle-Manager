@@ -84,5 +84,8 @@ class AddAppDialog(ctk.CTkToplevel):
             return
 
         # Pass all pieces of data back to the dashboard to handle the saving.
-        self.on_save_callback(company, role, description, cv_template_path)
+        try:
+            self.on_save_callback(company, role, description, cv_template_path, selected_template_name)
+        except TypeError:
+            self.on_save_callback(company, role, description, cv_template_path)
         self.destroy()

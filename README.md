@@ -1,273 +1,206 @@
 # Job Application Lifecycle Manager (JALM)
 
-JALM is a powerful desktop application designed to streamline and automate your job search process. Built with Python and `CustomTkinter`, it provides a sleek, modern interface for managing applications, automating folder organization, and tracking interview progress.
+JALM is a fast, portable desktop application designed to track job applications, analyse your pipeline, and improve your job-search strategy. Built with pure Python and `CustomTkinter`, it runs out of the box with **zero external runtime installs** (no `.NET SDK` or `Ollama` required).
 
 ## 🚀 Features
 
-- **Independent & Portable Workspaces**: Every root folder becomes its own independent workspace. Settings and databases are stored *within* your chosen root, making your job data fully portable.
-- **Hybrid Intelligence Service (.NET)**: A high-performance background service that handles heavy lifting like real-time syncing, document automation, and analytics.
-- **Real-Time Folder Sync**: Automatically detects when you create, rename, or delete folders in your workspace and syncs them to the database instantly with smart debouncing.
-- **Automated Document Generation**: Headlessly clones your CV and Cover Letter templates into new application folders. It automatically updates the date in your Cover Letter (e.g., "10, January 2026").
-- **Multiple CV Templates**: Manage different CV versions (e.g., Data Engineer vs. Data Analyst) in Settings and select the most relevant one when adding a new application.
-- **Live Analytics & Export**:
-    - **Ghosting Tracking**: Automatically flags applications with no activity for > 30 days.
-    - **CSV Export**: Periodically generates a full `applications_export.csv` for use in Excel/Sheets.
-    - **Persistent Job Data**: Saves Job Descriptions and Interview Notes as professional `.txt` files directly in each application folder (`job_description.txt` and `interviews.txt`).
-    - **Auto-Refresh UI**: The Python dashboard intelligently reloads when it detects background database changes.
-- **Headless CLI Interface (`cli.py`)**: A command-line interface tailored for automation and AI coding assistants (such as Antigravity). Features full CRUD operations (`add`, `list`, `search`, `get`, `set-status`, `set-jd`, `stats`) with `--company`, `--role`, and `--json` output for headless agentic workflows.
-- **Application Details & Job Description Viewer**: Inspect, edit, copy to clipboard, and save job descriptions directly from the dashboard. Allows live status switching with immediate colour feedback and one-click access to application folders and interview notes.
-- **Advanced Analytics Dashboard**:
-    - **AI-Powered Role Categorization**: Integrates with a local LLM (Ollama, `llama3.2` by default) to automatically organize highly varied or messy job titles (e.g., "Junior Web Developer", "SWE") into standardized, clean professional buckets (e.g., "Software Engineer"). 
-        - Uses a persistent SQLite cache (`role_mappings` table) so API calls are instantaneous after the first run.
-        - Includes an interactive **Role Classification Manager** UI to review AI decisions, manually override them, change the active LLM model, or clear the cache to force a re-evaluation of all data.
-        - **Fail-Safe Circuit Breaker**: Automatically trips if the Ollama model is missing (HTTP 404) or offline, fallbacking instantly to title case for remaining roles in the session to prevent GUI hanging.
-        - **Skip AI Classification Controls**: Easily bypass LLM classification via the toolbar "Skip AI" checkbox, or click **"⏩ Skip AI for Remaining"** mid-progress to complete reports instantly without blocking.
-    - **Visual Timeline**: Stacked bar charts showing application history (Applied vs. OA vs. HR Call vs. Interviewed vs. Offer).
-    - **Status Distribution**: Interactive pie charts with hover tooltips and a continuous date-padded timeline.
-    - **Instant Resizable Analytics Summary**: Clicking the **Analytics** button launches a fast, resizable summary modal with built-in temporal filters (**All Time**, **7 Days**, **14 Days**, **30 Days**, **YTD**, and **Custom Calendar**). Displays key conversion metrics (**Interview Rate**, **Offer Rate**), overall application totals, and high-visibility pipeline funnel badges, with dedicated one-click actions to drill down into the **Full Detailed Report** or open **Visual Charts**.
-    - **Interactive KPI Strip & Dashboard**: Real-time header summary strip in the charts view displaying **Total Apps**, **Interviews Secured**, **Offers**, **Interview Rate**, and **Offer Rate**, dynamically updating with every date filter.
-    - **Detailed Funnel & Conversion Reporting**: Generate a comprehensive **Summary Report** with full funnel tracking across **OA**, **HR Call**, **Interview**, and **Offer** stages, plus an itemised **Offer Roles** breakdown table.
-    - **Dual Transparent Conversion Metrics**: Directly measures conversion against your total application volume: **Interview Rate** (Interviews / Total Applications) and **Offer Rate** (Offers / Total Applications).
-    - **Quick Filters**: "Last 7 Days", "Last 14 Days", "Last 30 Days", and one-click **"Year-To-Date (YTD)"** shortcuts using a theme-aware custom Calendar picker.
-- **Batch Document Export**:
-    - **Selective Backup**: Bulk-export your CVs, JDs, or both for your current search results.
-    - **Standardized Renaming**: Automatically renames files for professional organization (e.g., `JobTitle cv 1.pdf`, `JobTitle jd 1.txt`).
-    - **Smart Collisions**: Automatically creates timestamped subfolders if exporting to a non-empty directory.
-- **Smart Indexing**: Intelligently handles multiple applications to the same company/role by automatically adding sequential indices (e.g., "Software Engineer (2)").
-- **High Performance**:
-    - **Asynchronous Processing**: Background threads execute AI operations or heavy data fetches so the GUI never hangs.
-    - **Pagination & Direct Page Jump**: Navigates records in pages of 20 with an interactive page entry input allowing direct jump navigation (Enter/FocusOut triggers) alongside Prev/Next buttons. This keeps UI rendering instantaneous regardless of database size.
-    - **Optimized Case-Insensitive Search & Filtering**: Fast, case-insensitive substring searching across companies and roles powered by SQL `LOWER()` indexing and trimmed queries. Supports time dropdowns ("7 Days", "30 Days") and specific pipeline status filtering.
-    - **Trailing Resize Suspender (60+ FPS Window Dragging)**: Actively suspends the heavy dashboard layout during window resizing to eliminate GDI canvas redraw bottlenecks across 170+ nested widgets, smoothly restoring and snapping the layout into place once dragging stops (150ms quiet window).
-    - **Database Indexing & Safe Dict Mapping**: Optimized SQLite queries with native dictionary conversion, preventing row access errors across the app.
-- **Interactive Sorting**: Click on **Company** or **Date** headers to toggle sort order (↑/↓) for quick organization.
-- **Sleek UI**:
-    - **Home Page KPI Toolbar**: Auto-scaling, responsive stat cards for **Total Apps**, **Active (OA/HR/Int)**, **Offers** (Emerald Green), and **Ghosted (30d)** that remain fully visible on any resolution without horizontal clipping.
-    - **Visual Status**: Color-coded buttons (Green for Offer, Purple for Interviewing, Red for Rejected).
-    - **Context Actions**: Right-click to delete records safely.
-    - **Dark-Themed**: Modern CustomTkinter design.
+- **Independent & Portable Workspaces**: Every root folder becomes its own self-contained workspace (`jalm_config.json` + `jalm_apps.db`), making your job data fully portable.
+- **Pure-Python Document Automation & Sync** *(no .NET required)*:
+    - **Automated Template Cloning**: Copies your CV and Cover Letter templates into `Company/Role` folders with clean filenames (`[User Name]_CV_[Role].docx`, `[User Name]_Cover Letter_[Role].docx`).
+    - **Cover Letter `{Date}` Replacement**: Pure-Python `zipfile` XML updater swaps `{Date}` in copied `.docx` cover letters automatically (e.g., `"25, December 2026"`).
+    - **Two-Way Sync (`Scan & Reload`)**: Imports manually added folders, prunes deleted entries, backfills `job_description.txt` files from disk, and regenerates `applications_export.csv` automatically.
+    - *(The legacy `JALM.Service/` C# project remains in the repo as archived reference only and is no longer launched or bundled.)*
+- **Multiple CV Templates**: Manage different CV versions (e.g., Data Engineer vs. Software Engineer) in Settings, select one per application, and compare template conversion performance inside the Strategy Report.
+- **Live SQLite KPIs & Export**:
+    - **Live Dashboard Stats**: Single-query SQLite stats (`Total Apps`, `Active (OA/HR/Int)`, `Offers`, and `Ghosted (30d)` combining explicit `Ghosted` + stale `Applied > 30d`).
+    - **One-Click Stale Cleanup**: Mark applications stuck in `Applied` for more than 30 days as `Ghosted` directly from the Report.
+    - **Persistent Plain-Text Data**: Mirrors Job Descriptions (`job_description.txt`) and Interview Notes (`interviews.txt`) inside each application folder.
+- **Headless CLI Interface (`cli.py`)**: Standalone command-line interface for automation and AI coding assistants (e.g., Antigravity). Supports `add`, `list` (including `--time-filter`), `search`, `get`, `set-status`, `set-jd`, and `stats` with `--json` output.
+- **Application Details, JD & Skills Viewer**: Inspect, edit, copy, and save job descriptions and comma-separated **Skills** directly from the dashboard. Includes live status switching, folder access, and interview logging with instant count updates.
+- **4-Tab Strategic Analytics & Report Suite**:
+    - **Instant Resizable Analytics Summary**: Clicking **Analytics** opens a fast summary modal with timeframe presets (**All Time**, **7 Days**, **14 Days**, **30 Days**, **YTD**, and labelled **Custom Calendar** pickers that auto-swap reversed dates), KPI cards (**Interview Rate**, **Offer Rate**), and unclipped 2-row funnel badges.
+    - **4-Tab Strategic Report (`ttk.Treeview`)**:
+        1. **Overview & Funnel**: 4 KPI cards (`Total`, `Response Rate`, `Interview Rate`, `Offer Rate`), cumulative **Highest Stage Reached** funnel bars (preserving rejected/ghosted interviews and OAs), plain-English **Bottleneck Diagnosis**, and one-click stale cleanup.
+        2. **Strategy Matrix**: Sortable, auto-numbered (`#`) tables comparing conversion rates (`Applied`, `Share %`, `Responses`, `Resp %`, `Interviews`, `Int %`, `Offers`, `Fit Signal`) across **Role Category**, **Seniority Level**, **Industry**, and **CV Template**, with total group counts.
+        3. **Skills & Weaknesses**: JD coverage banner + **Import JDs from Disk**, **High-Demand Skills by Role** (`Roles Req.`, `% Role`, `Callback %`, `Core`/`Common`/`Niche`), and **Skill Gaps & Strengths** (`Roles Requiring`, `Strength` / `Potential Gap` / `Watch`).
+        4. **Pipeline & Companies**: Clean milestone table (`Best Stage`, `Current`, `Notes`) plus a fast searchable **Companies** table.
+    - **`?` Report Metrics & Calculation Guide**: Explains every header, percentage formula, and signal threshold across all 4 tabs in plain English.
+    - **Export Markdown Report**: Save a formatted Markdown summary of your report in one click.
+- **Zero-Install External AI Round-Trip + Optional Local Ollama**:
+    - **AI Mode Toggle (Settings)**: Defaults to **`Disabled (Offline + Copy/Import)`** — never spawns Ollama in the background. Power users can optionally enable **`Local Ollama (Advanced)`** with batched classification.
+    - **Offline Classification Engine**: Fast keyword rules classify ~80% of common roles (specific tracks before broad `Graduate Program`), seniority levels, obvious company industries (company-name only), and ~90 canonical tech/data skills (safe word boundaries for `C#`, `C++`, `.NET`, `R`, `Go`, `k8s`, `Power BI`, etc.).
+    - **Copy AI Prompt → Import AI JSON**: Copy unmapped roles, uncategorised companies, and JD excerpts into ChatGPT, Claude, Gemini, or Antigravity, then paste the reply back (markdown fences stripped automatically) to save validated roles, industries, and **custom skills not in the built-in list**.
+    - **Batched JD Skills Prompt**: Dedicated button in **Skills & Weaknesses** targets **unextracted JDs only** (20 JDs/batch, ~1,500 chars each).
+- **3-Tab Data Editor (`Edit Data` / `Edit Classifications`)**:
+    - Searchable, paginated editor for **Roles**, **Industries**, and **Skills**.
+    - Shows **total distinct counts**, **numbered summaries** (`1. ... | 2. ...`), **explicit unclassified totals** (roles, companies, apps without saved skills), and **roles requiring each skill**.
+    - Supports per-row override **deletion (`✕`)**, custom industry names via `CTkComboBox`, and **Global Rename / Delete** across all saved skills.
+- **Visual Charts Dashboard**:
+    - Theme-aware Matplotlib **Status Distribution** pie chart and auto-bucketed **Timeline** stacked bar chart (**Day** ≤45d, **Week** 46–180d, **Month** >180d) with live hover tooltips recreated cleanly after every redraw.
+- **Batch Document Export**: Selective bulk export of CVs and/or JDs with standardised naming and timestamped collision folders.
+- **High Performance & Reliable Windowing**:
+    - **Single-Pass SQLite Analytics**: Preloads caches in memory with sargable indexed date ranges (`~7.4× faster`: `118.7 ms → 16.1 ms` on 170 apps).
+    - **Dashboard Row Pooling**: Reuses 20 pooled `AppListItem` rows across pages/filters, omits JD blobs in list queries (`include_jd=False`), pushes `status`/`days` filters into SQL, and updates status dropdowns in-place.
+    - **Trailing Resize Suspender**: Suspends dashboard layout during active window dragging for smooth resizing (150 ms quiet window).
+    - **Single-Window Guards & Windows Z-Order Fix**: Prevents duplicate popup windows per button (`open_singleton_window`) and raises dialogs reliably above parents without permanent `-topmost` blocking (`bring_to_front`).
 
-## 🛠️ Installation
+## 🛠️ Installation & Running
 
-1. **Prerequisites**:
-   - **Python 3.8+**
-   - **.NET 8.0 SDK**
-   - **[Ollama](https://ollama.com/)** (Required for AI categorization). After installing, pull the default model:
-     ```bash
-     ollama pull llama3.2
-     ```
+### Prerequisites
+- **Python 3.10+** (or **`uv`** — zero manual setup)
+- *(No `.NET SDK` and no `Ollama` required!)*
 
-2. **Clone the repository**:
-   ```bash
-   git clone <repository-url>
-   cd "Job Application Lifecycle Manager"
-   ```
+### Clone & Run (Recommended via `uv`)
+```powershell
+git clone <repository-url>
+cd "Job Application Lifecycle Manager"
 
-2. **Install dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
+# Run the Desktop App
+uv run --python 3.12 --with-requirements requirements.txt python main.py
+```
 
-3. **Setup the Background Service (.NET)**:
-   - Navigate to `JALM.Service/`
-   - Build and run the service:
-     ```bash
-     dotnet run
-     ```
-   - (Optional) Build a standalone executable:
-     ```bash
-     dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
-     ```
+### Standard `pip` Install
+```bash
+pip install -r requirements.txt
+python main.py
+```
 
-4. **Run the Dashboard (Python)**:
-   ```bash
-   python main.py
-   ```
-
-5. **Run the Unified Test Suite**:
-   ```bash
-   python run_tests.py
-   ```
+### Run the Test Suite
+```powershell
+uv run --python 3.12 --with-requirements requirements.txt pytest --cov=app/core tests/
+```
 
 ## 📖 Usage
 
-### Initial Setup
-On the first run, the **Setup Wizard** will appear. You will need to select:
-1. **Your Full Name**: Used for professional naming of CV and Cover Letter templates.
-2. **Applications Root Folder**: Where all your job folders will be stored or where they currently exist.
-3. **CV Template**: A `.docx` file to be used as a template for new applications.
-4. **Cover Letter Template**: A `.docx` file to be used as a template for cover letters.
+### Initial Setup & Settings
+On first launch, **Settings** opens automatically. Configure:
+1. **Your Full Name** (used for CV/Cover Letter filenames).
+2. **Applications Root Folder** (previewed safely without overwriting `config.json` until you click Save).
+3. **Default CV Template** and **Cover Letter Template** (`.docx`), plus any **Additional CV Templates**.
+4. **AI Features (Optional)**: Keep **`Disabled (Offline + Copy/Import)`** for zero-install offline speed, or switch to **`Local Ollama (Advanced)`** if you run Ollama locally.
 
 ### Managing Applications
-- **Search & Filter**: Enter text in the search bar and click **Search** or press **Enter** to filter. Click anywhere else to unfocus the search bar, or use the 'x' button to clear it. Use the time filter dropdown next to the "Show All" toggle to view applications from the last 7, 14, 30, or 60 days, and the status filter dropdown to filter by specific pipeline stages (e.g., OA, Interviewed, Offer).
-- **Scan & Reload**: Click this to sync your dashboard with your folder structure. It imports new folders and removes "broken" links for folders you've deleted manually.
-- **List Limit**: By default, JALM shows the 20 most recent applications. Toggle **Show All** to view your entire history.
-- **Sorting**: Click the **Company** or **Date** headers to toggle sort direction.
-- **Add Application**: Click `+ Add Application`. Select your preferred **CV Template** from the dropdown, enter company details, and paste the **Job Description**. JALM automatically appends an index if a duplicate role exists in the same company.
-- **Open Folder**: Simply **double-click** any row to jump to that application's local directory. (Red text indicates a missing folder).
-- **Application Details**: Click the **Details** button on any application row to inspect, edit, or copy the Job Description, change application status with instant colour feedback, open the folder in File Explorer, or view interview history.
-- **Interviews**: Click the `Interviews` button to log notes for each round. Notes are saved to the database and appended to an `interviews.txt` file in the folder.
-- **Batch Export**: Click **Export Results** to copy all CVs and JDs for your currently filtered list into a single folder. You can choose to export only CVs or only JDs using the popup dialog.
-- **Switching Workspaces**: Change your **Applications Root** in Settings to instantly load a different database and template set.
-- **Workspace Config (`jalm_config.json`)**: Stored *inside* each Applications Root folder. It manages CV/Cover Letter template paths specific to that workspace.
+- **Search & Filter**: Case-insensitive search across company and role (press **Enter** or click **Search**; clear with `x`). Filter by time window (`7 Days`, `14 Days`, `30 Days`, `60 Days`) or status directly in SQL.
+- **Pagination & Sorting**: Navigates in pages of 20 with direct page-number jump (`Enter`/focus out). Click **Company**, **Role**, **Status**, or **Date** headers to sort.
+- **Scan & Reload**: Syncs manually added/renamed/removed `Company/Role` folders with SQLite, backfills `job_description.txt` files from disk, and refreshes `applications_export.csv`.
+- **Add Application / Details / Interviews**: Double-click any row to open its folder (red text = missing folder). Click **Details** to edit/copy the JD, edit comma-separated **Skills**, or switch status; click **Interviews** to log round notes (also appended to `interviews.txt`).
 
-### Headless CLI for AI Agents & Automation (`cli.py`)
+### Extracting Skills & Classifying Unknown Roles/Industries with External AI
+No Ollama or API keys needed:
+1. Save JDs when adding apps, via **Details**, or click **📂 Import JDs from Disk** in the Report's **Skills & Weaknesses** tab.
+2. Click **📋 Copy AI Prompt** (for roles + industries + JDs) or **📋 Copy JD Skills Prompt** (batches of 20 unextracted JDs with fuller excerpts).
+3. Paste (`Ctrl+V`) into **ChatGPT, Claude, Gemini, or Antigravity**.
+4. Copy the AI's reply, click **📥 Import AI JSON** in JALM, paste it in, and click **Parse & Import**. Markdown fences are stripped automatically, custom skills outside the built-in list are preserved, and the Report refreshes immediately.
+5. Click **✏️ Edit Data** anytime to inspect/edit/delete individual roles, industries, or skills, or globally rename/delete a skill.
 
-JALM provides a standalone headless CLI designed for terminal power users, automation scripts, and seamless interaction with AI coding assistants (such as Antigravity). All commands support `--json` output for automated consumption.
+### Headless CLI (`cli.py`)
+All commands run standalone without opening the GUI and support `--json`:
 
 ```bash
-# Add an application headlessly (creates directory, clones templates, and records DB entry)
-python cli.py add --company "Acme Corp" --role "Software Engineer" --jd "Full job description text..."
+# Add an application (creates folder, clones templates, updates {Date}, saves to SQLite)
+python cli.py add -c "Acme Corp" -r "Software Engineer" --jd "Full job description..." -t "Default" --json
 
-# List applications with optional filters and JSON output
+# List with optional time window, status, and search filters
 python cli.py list --time-filter "30 Days" --status "Interviewed" --json
 
-# Search applications by general query, company, or role (case-insensitive)
+# Case-insensitive search
 python cli.py search toyota
-python cli.py search --company toyota
-python cli.py search --role "data analyst"
 python cli.py search -c toyota -r "data analyst" --json
 
-# View full details of a specific application
+# View full details, update status, or update JD
 python cli.py get 1 --json
+python cli.py set-status 1 "Interviewed" --json
+python cli.py set-jd 1 --jd "Updated requirements..." --json
 
-# Update pipeline status
-python cli.py set-status 1 "Interviewed"
-
-# View or update Job Description
-python cli.py set-jd 1 --jd "Updated requirements..."
-
-# Query workspace analytics and funnel stats
+# Live workspace statistics (matches Home Page KPIs)
 python cli.py stats --json
 ```
 
+*(Using `uv`: prefix with `uv run --python 3.12 --with-requirements requirements.txt python cli.py ...`.)*
+
 ## 🏗️ System Architecture
 
-JALM operates as a **Hybrid Intelligence System** where a Python frontend and a .NET background service work in tandem via a shared database and filesystem.
+JALM runs as a clean, single-process **pure-Python** application backed by SQLite in WAL mode.
 
 ```mermaid
 graph TD
     User((User))
-    Python["Python Dashboard (CustomTkinter)"]
-    Service[".NET Hybrid Service (Worker)"]
-    Ollama["Ollama Local LLM"]
+    GUI["Python GUI (CustomTkinter + ttk.Treeview)"]
+    CLI["Headless CLI (cli.py)"]
+    Core["Core Logic (strategy.py, file_ops.py, sync_mgr.py)"]
     DB[("jalm_apps.db (SQLite WAL)")]
-    FS["FileSystem (Job Folders)"]
+    FS["FileSystem (Company/Role Folders & CSV)"]
     Config["config.json / jalm_config.json"]
+    ExtAI["External AI Chat (Copy Prompt / Import JSON)"]
+    Ollama["Optional Local Ollama"]
 
-    User -->|Interact| Python
-    User -->|Manage Folders| FS
-    
-    Python <-->|Query/Update| DB
-    Python -->|Read Config| Config
-    Python <-->|Zero-Shot Classification| Ollama
-    
-    Service <-->|Sync/Ghosting| DB
-    Service -->|Watch/Clone Templates| FS
-    Service -->|Reload| Config
-    Service -->|Export Analytics| FS
+    User -->|Interact| GUI
+    User -->|Automate| CLI
+    User <-->|Optional Round-Trip| ExtAI
+    GUI --> Core
+    CLI --> Core
+    Core <-->|Query/Cache| DB
+    Core -->|Templates/JD/Notes/CSV| FS
+    Core -->|Read/Write| Config
+    Core -.->|Only if enabled| Ollama
 ```
 
 ## 🗄️ Database Design
 
-JALM uses SQLite with **Write-Ahead Logging (WAL)** enabled to ensure the Python UI and .NET service can read and write concurrently without locking conflicts.
-
-### 1. `applications` Table
-Stores the high-level metadata for each job application.
+### 1. `applications`
 | Column | Type | Description |
 | :--- | :--- | :--- |
 | `id` | INTEGER | Primary Key. |
-| `company_name` | TEXT | Name of the company. |
-| `role_name` | TEXT | Specific job title. |
+| `company_name` | TEXT | Company name. |
+| `role_name` | TEXT | Job title. |
 | `folder_path` | TEXT | Absolute path to the role folder. |
-| `status` | TEXT | Applied, OA, HR Call, Interviewed, Rejected, Offer, Ghosted. |
-| `job_description` | TEXT | Full text of the job post. |
-| `created_at` | DATETIME | Timestamp of entry creation. |
+| `status` | TEXT | `Applied`, `OA`, `HR Call`, `Interviewed`, `Offer`, `Rejected`, `Ghosted`. |
+| `highest_stage` | TEXT | Monotonic best milestone reached (`Applied` → `OA` → `HR Call` → `Interviewed` → `Offer`). |
+| `cv_template` | TEXT | Name of the CV template used (for A/B conversion analysis). |
+| `job_description` | TEXT | Full JD text (mirrored to `job_description.txt`). |
+| `extracted_skills` | TEXT | JSON array of saved/AI-extracted skills (including custom skills). |
+| `created_at` | DATETIME | Entry creation timestamp (indexed). |
 
-### 2. `interviews` Table
-Stores historical notes related to specific interview rounds.
+### 2. `interviews`
 | Column | Type | Description |
 | :--- | :--- | :--- |
 | `id` | INTEGER | Primary Key. |
-| `app_id` | INTEGER | Foreign Key referencing `applications.id` (ON DELETE CASCADE). |
-| `sequence` | INTEGER | The interview number (1, 2, 3, etc.). |
-| `notes` | TEXT | Interview details and feedback. |
-| `date` | DATETIME | Timestamp of interview log. |
+| `app_id` | INTEGER | Foreign Key → `applications.id` (`ON DELETE CASCADE`). |
+| `sequence` | INTEGER | Round number (1, 2, 3, ...). |
+| `notes` | TEXT | Interview notes and feedback. |
+| `date` | DATETIME | Log timestamp. |
 
-### 3. `role_mappings` Table (AI Cache)
-A high-speed lookup table that permanently caches LLM classification decisions.
+### 3. `role_mappings`
 | Column | Type | Description |
 | :--- | :--- | :--- |
-| `original_role` | TEXT | Primary Key. The raw, user-entered job title. |
-| `mapped_category` | TEXT | The standardized industry group identified by the AI (e.g., 'Data Engineer'). |
+| `original_role` | TEXT | Primary Key. Raw role title. |
+| `mapped_category` | TEXT | Verified `CATEGORIES` label (poisoned fallbacks are never cached). |
 
-## 💻 Development & Git Workflow
+### 4. `company_industries`
+| Column | Type | Description |
+| :--- | :--- | :--- |
+| `company_name` | TEXT | Primary Key. Company name. |
+| `industry` | TEXT | Manual or AI-imported industry classification. |
 
-### Git Commands
-To keep your project updated on GitHub:
-1. **Check Status**: `git status`
-2. **Stage Changes**: `git add .`
-3. **Commit**: `git commit -m "Your description of changes"`
-4. **Push**: `git push origin main`
+## 🧪 Testing & Building EXE
 
-## 🧪 Testing & Quality Assurance
+### Python Test Suite (`pytest`)
+- **Current Suite**: **42 automated unit, integration, and headless GUI tests** (**~80% coverage** across `app/core/`, 87% in `database.py`).
+- **Run**:
+  ```powershell
+  uv run --python 3.12 --with-requirements requirements.txt pytest --cov=app/core tests/
+  ```
+- **Note**: `JALM.Service.Tests/` (xUnit) remains archived alongside `JALM.Service/` for reference only.
 
-JALM uses a comprehensive hybrid testing strategy to ensure reliability across both the Python core and the C# background service.
-
-### 1. Unified Test Runner
-We provide a one-click script to execute the entire test suite across both stacks and generate a combined report:
-```bash
-python run_tests.py
+### Creating a Standalone Windows Executable (`dist/JALM.exe`)
+Builds cleanly as **pure Python** (no `.NET` binary bundled):
+```powershell
+uv run --python 3.12 --with-requirements requirements.txt --with pyinstaller python build_exe.py
 ```
-
-### 2. Python Backend (`pytest`)
-- **Framework**: `pytest` with `pytest-mock` and `pytest-cov`.
-- **Target**: Core logic in `app/core/` (Database, Config, LLM, Sync) and Headless CLI (`cli.py`).
-- **Current Coverage**: **~78%** across 23 automated unit and integration tests.
-- **Run Separately**:
-  ```bash
-  pytest --cov=app/core tests/
-  ```
-
-### 3. C# Background Service (`xUnit`)
-- **Framework**: `xUnit`, `Moq`, and `Microsoft.Data.Sqlite`.
-- **Target**: `SmartWatcher`, `AnalyticsService`, `DocumentService`, and `DatabaseService`.
-- **Current Coverage**: **~91%** (Core services).
-- **Run Separately**:
-  ```bash
-  dotnet test JALM.Service.Tests/JALM.Service.Tests.csproj
-  ```
-
-### 4. Automated Coverage Reports
-Every test run generates visual reports:
-- **Python**: View `htmlcov/index.html` for line-by-line breakdown.
-- **C#**: Generates a `coverage.cobertura.xml` in `TestResults/` for CI/CD integration.
-
----
-
-### Creating an Executable (.exe)
-JALM uses `PyInstaller` to create a standalone Windows executable. 
-
-1. **Install PyInstaller**:
-   ```bash
-   pip install pyinstaller
-   ```
-
-2. **Run Build Script**:
-   To ensure all assets, themes, and the background .NET service are bundled correctly, use the provided build script:
-   ```bash
-   python build_exe.py
-   ```
-
-3. **Locate EXE**: Your standalone executable will be generated in the `dist/` folder as `JALM.exe`.
 
 ## 📄 Documentation
 
-For detailed technical information, architecture overview, and database schema, please refer to [DOCUMENTATION.md](DOCUMENTATION.md).
-
-## 🤝 Contributing
-
-Contributions are welcome! Feel free to open issues or submit pull requests.
+For technical module details, see [DOCUMENTATION.md](DOCUMENTATION.md).
 
 ## 📜 License
 

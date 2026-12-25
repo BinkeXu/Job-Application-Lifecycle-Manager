@@ -2,9 +2,9 @@ import os
 from .config_mgr import get_active_root
 from .file_ops import scan_for_existing_applications, write_jalm_id
 from .database import (
-    add_application, get_applications, delete_application, remove_duplicates, 
+    add_application, get_applications, delete_application, remove_duplicates,
     update_application_date, get_application_by_id, update_application_status,
-    update_application_paths, application_exists
+    update_application_paths, update_application_job_description, export_applications_csv
 )
 
 def sync_workspace(root_path):
@@ -113,18 +113,30 @@ def sync_workspace(root_path):
             update_application_status(target_app_id, 'Interviewed')
             updated_count += 1
 
+        # Backfill job_description.txt from disk when DB field is empty
+        disk_jd = app.get('job_description')
+        if disk_jd and current_record and not (current_record.get('job_description') or '').strip():
+            update_application_job_description(target_app_id, disk_jd)
+            updated_count += 1
+
     # Remove duplicates in DB (if any snuck in due to other bugs)
     duplicates_removed = remove_duplicates()
 
     # Check for missing folders and remove from DB
     removed_count = 0
     # Refetch since duplicates might be gone
-    db_apps = get_applications()
+    db_apps = get_applications(include_jd=False)
     for app in db_apps:
         app_id = app['id']
         if app_id not in active_ids:
             if not os.path.exists(app['folder_path']):
                 delete_application(app_id)
                 removed_count += 1
+
+    # Option B: Keep applications_export.csv fresh in pure Python
+    try:
+        export_applications_csv(os.path.join(root_path, "applications_export.csv"))
+    except Exception:
+        pass
 
     return added_count, updated_count, removed_count, duplicates_removed

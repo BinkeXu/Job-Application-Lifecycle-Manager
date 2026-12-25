@@ -1,172 +1,136 @@
 # JALM Technical Documentation
 
-This document provides a detailed overview of the Job Application Lifecycle Manager (JALM) architecture, data models, and core logic.
+This document provides a technical overview of the Job Application Lifecycle Manager (JALM) architecture, schema, and core modules.
 
-## 🏗️ Project Architecture
+## 🏗️ Architecture
 
-JALM now operates as a **Hybrid Intelligence System** where a Python frontend and a .NET background service work in tandem via a shared database and filesystem.
+JALM runs as a **single-process pure-Python application** (`CustomTkinter` + `ttk.Treeview` + SQLite WAL). The former C# background worker (`JALM.Service/`) is kept in the repository as archived reference only and is no longer started or bundled.
 
 ```mermaid
 graph TD
     User((User))
-    Python["Python Dashboard (CustomTkinter)"]
-    Service[".NET Hybrid Service (Worker)"]
+    GUI["Python GUI (CustomTkinter + ttk.Treeview)"]
+    CLI["Headless CLI (cli.py)"]
+    Core["app/core/ (database, strategy, file_ops, sync_mgr)"]
     DB[("jalm_apps.db (SQLite WAL)")]
-    FS["FileSystem (Job Folders)"]
+    FS["FileSystem (Company/Role Folders & CSV)"]
     Config["config.json / jalm_config.json"]
+    ExtAI["External AI Chat (Copy Prompt / Import JSON)"]
+    Ollama["Optional Local Ollama"]
 
-    User -->|Interact| Python
-    User -->|Manage Folders| FS
-    
-    Python <-->|Query/Update| DB
-    Python -->|Read Config| Config
-    
-    Service <-->|Sync/Ghosting| DB
-    Service -->|Watch/Clone Templates| FS
-    Service -->|Reload| Config
-    Service -->|Export Analytics| FS
+    User -->|Interact| GUI
+    User -->|Automate| CLI
+    User <-->|Copy / Import JSON| ExtAI
+    GUI --> Core
+    CLI --> Core
+    Core <--> DB
+    Core <--> FS
+    Core <--> Config
+    Core -.->|Only when ai_enabled=true| Ollama
 ```
 
 ### Component Structure
 ```text
 Job Application Lifecycle Manager/
-├── JALM.Service/       # .NET 8.0 Background Service (C#)
-│   ├── SmartWatcher.cs     # Real-time folder monitoring
-│   ├── DocumentService.cs # Automated CV/Cover Letter generation
-│   ├── AnalyticsService.cs # Background metrics & CSV export
-│   └── ConfigService.cs    # Hot-reloading configuration logic
-├── app/                # Python Desktop Application (Python)
-│   ├── core/               # UI-specific business logic
-│   │   ├── config_mgr.py   # Configuration loader
-│   │   ├── database.py     # SQLite wrapper & Status-Aware Analytics
-│   │   ├── file_ops.py     # Filesystem I/O & Status Discovery
-│   │   ├── service_mgr.py  # .NET Service Lifecycle Manager
-│   │   └── batch_export.py # Batch file discovery & renaming logic
-│   ├── gui/                # Dashboard and Setup components
-│   │   ├── dashboard.py    # Main UI & Scan/Reload Orchestrator
-│   │   ├── analytics_view.py # Charting & Reporting Window
-│   │   ├── add_app_dialog.py # New Application Input Modal
-│   │   ├── calendar_dialog.py # Custom Date Picker
-│   │   ├── interview_manager.py # Interview Notes Modal
-│   │   ├── setup_wizard.py # Initial Configuration Wizard
-│   │   ├── export_dialog.py # Selective export configuration
-│   │   └── report_dialog.py # Detailed analytics drill-down
-│   └── utils/              # UI helper utilities
-│       └── tooltip.py      # Hover tooltip widget
-├── config.json         # Shared global state
+├── main.py                       # GUI entry point, trailing resize suspender, optional Ollama lifecycle
+├── cli.py                        # Standalone headless CLI (JSON-capable)
+├── build_exe.py                  # Pure-Python PyInstaller build script
+├── app/
+│   ├── core/
+│   │   ├── constants.py          # CATEGORIES, INDUSTRIES, STAGE_ORDER, offline regex rules, SKILL_PATTERNS
+│   │   ├── strategy.py           # Offline classifiers, skill scanner, AI prompt/JSON round-trip, Markdown export
+│   │   ├── config_mgr.py         # Global + workspace config loader, deep-copy defaults, ai_enabled toggle
+│   │   ├── database.py           # SQLite WAL layer, migrations, live KPIs, single-pass analytics, CRUD helpers
+│   │   ├── file_ops.py           # Folder creation, pure-Python {Date} docx updater, JD/interview file I/O
+│   │   ├── llm_service.py        # Optional verified single & batched Ollama classifier with circuit breaker
+│   │   ├── sync_mgr.py           # Two-way filesystem sync, JD backfill, CSV export trigger
+│   │   ├── batch_export.py       # Selective bulk CV/JD export with collision handling
+│   │   └── service_mgr.py        # Legacy .NET service manager (kept for compatibility, 512 KB log cap)
+│   ├── gui/
+│   │   ├── dashboard.py          # Pooled 20-row list, SQL filtering, in-place status updates, live KPIs
+│   │   ├── analytics_summary_dialog.py # Fast resizable summary modal with presets & custom calendar
+│   │   ├── analytics_view.py     # Theme-aware pie & auto-bucketed stacked bar charts + hover tooltips
+│   │   ├── report_dialog.py      # 4-tab ttk.Treeview strategic report, AI import modal & '?' guide
+│   │   ├── role_mapping_dialog.py # 3-tab searchable/paginated editor (Roles, Industries, Skills)
+│   │   ├── app_details_dialog.py # Application viewer with JD + inline Skills editors & status switch
+│   │   ├── add_app_dialog.py     # New application modal with CV template selector
+│   │   ├── interview_manager.py  # Interview notes logger with close callback
+│   │   ├── calendar_dialog.py    # Labelled parent-centred date picker
+│   │   ├── export_dialog.py      # Batch export dialog
+│   │   └── setup_wizard.py       # Settings modal (non-mutating root preview + AI Mode toggle)
+│   └── utils/
+│       ├── window_mgr.py         # open_singleton_window() & Windows Z-order bring_to_front()
+│       └── tooltip.py            # Hover tooltip utility
+├── JALM.Service/                 # Archived legacy .NET 8.0 service (not launched or bundled)
+├── JALM.Service.Tests/           # Archived xUnit tests
+├── tests/                        # 42 automated pytest tests (core + CLI + strategy + headless GUI)
+├── config.json                   # Global pointer (active_root)
 └── [Your Root Directory]/
-    ├── jalm_config.json    # Workspace templates & User info
-    ├── jalm_apps.db        # Shared SQLite database
-    ├── analytics.json      # Pre-calculated background metrics
-    └── applications_export.csv # Dynamic data dump
+    ├── jalm_config.json          # Workspace templates, user_name, ai_enabled, ollama_model
+    ├── jalm_apps.db              # Workspace SQLite database (WAL)
+    └── applications_export.csv   # Generated by pure-Python sync/export
 ```
 
 ## 🗄️ Database Schema
 
-JALM uses SQLite for persistent storage.
+All migrations in `init_db()` are idempotent and non-destructive.
 
-### Table: `applications`
-Stores the high-level metadata for each job application.
-
+### `applications`
 | Column | Type | Description |
 | :--- | :--- | :--- |
 | `id` | INTEGER | Primary Key. |
-| `company_name` | TEXT | Name of the company. |
-| `role_name` | TEXT | Specific job title. |
-| `folder_path` | TEXT | Absolute path to the role folder. |
-| `status` | TEXT | Applied, Interviewing, Rejected, Offer, Ghosted. |
-| `job_description` | TEXT | Full text of the job post (stored in DB and `.txt`). |
-| `created_at` | DATETIME | Timestamp of entry creation. |
+| `company_name` | TEXT | Company name (indexed). |
+| `role_name` | TEXT | Job title (indexed). |
+| `folder_path` | TEXT | Absolute path to role folder. |
+| `status` | TEXT | `Applied`, `OA`, `HR Call`, `Interviewed`, `Offer`, `Rejected`, `Ghosted` (indexed). |
+| `highest_stage` | TEXT | Monotonic best milestone (`Applied`, `OA`, `HR Call`, `Interviewed`, `Offer`); never demoted on `Rejected`/`Ghosted`. |
+| `cv_template` | TEXT | CV template label used for the application. |
+| `job_description` | TEXT | Full job description text (mirrored to `job_description.txt`). |
+| `extracted_skills` | TEXT | JSON array of saved/AI-extracted skills (preserving custom skills). |
+| `created_at` | DATETIME | Entry creation timestamp (indexed). |
 
-### Table: `interviews`
-Stores notes related to specific interview rounds.
+### `interviews`
+- `id` (PK), `app_id` (FK → `applications.id` `ON DELETE CASCADE`), `sequence`, `notes`, `date`.
 
-| Column | Type | Description |
-| :--- | :--- | :--- |
-| `id` | INTEGER | Primary Key. |
-| `app_id` | INTEGER | Foreign Key referencing `applications.id`. |
-| `sequence` | INTEGER | The interview number (1, 2, 3, etc.). |
-| `notes` | TEXT | Interview details and feedback. |
-| `date` | DATETIME | Timestamp of interview log. |
+### `role_mappings`
+- `original_role` (PK), `mapped_category` (strictly validated against `CATEGORIES`; `init_db()` automatically cleans any non-standard poisoned rows).
 
-### Table: `role_mappings` (AI Cache)
-A high-speed lookup table that permanently caches LLM classification decisions for the Analytics reporting system.
+### `company_industries`
+- `company_name` (PK), `industry` (manual override or AI-imported label).
 
-| Column | Type | Description |
-| :--- | :--- | :--- |
-| `original_role` | TEXT | Primary Key. The raw, user-entered job title. |
-| `mapped_category` | TEXT | The standardized industry group identified by the AI (e.g., 'Data Engineer'). |
+## ⚙️ Core Modules & Design Notes
 
-## ⚙️ Core Modules
+### Configuration (`config_mgr.py`)
+- Two-tier JSON config: global `config.json` (`active_root`) and workspace `jalm_config.json` (`user_name`, `cv_template_path`, `cover_letter_template_path`, `additional_cv_templates`, `ai_enabled: false`, `ollama_model: "llama3.2"`).
+- `load_config()` merges onto `copy.deepcopy(DEFAULT_CONFIG)` so callers can never mutate module defaults.
+- `load_config_from_root(path)` lets Settings preview another workspace without mutating `config.json` before Save.
 
-### Configuration Management (`config_mgr.py`)
-JALM uses a two-tier configuration system:
-- **Global Config (`config.json`)**: Stored in the app root, it only tracks the `active_root` path.
-- **Workspace Config (`jalm_config.json`)**: Stored *inside* each Applications Root folder. It manages CV/Cover Letter template paths specific to that workspace, including:
-    - `cv_template_path`: The default CV template.
-    - `cover_letter_template_path`: The default Cover Letter template.
-    - `additional_cv_templates`: A dictionary for role-specific templates (e.g., `{"Data Analyst": "C:/path/to/DA_CV.docx"}`).
+### Pure-Python Document & CSV Automation (`file_ops.py`, `database.py`, `sync_mgr.py`)
+- `create_application_folder()` guards empty template paths (preventing `Path("")` from resolving to `.`), copies CV/Cover Letter templates, and runs `replace_docx_date_placeholder()` using Python's built-in `zipfile` to swap `{Date}` in `word/document.xml` atomically.
+- `sync_workspace()` performs two-way sync, backfills `job_description.txt` files where DB `job_description` is empty, promotes `Applied` → `Interviewed` when `interviews.txt` exists, and calls `export_applications_csv()` using built-in `csv`.
 
-### Database Management (`database.py`)
-JALM implements **Workspace Isolation**. Each "Applications Root" contains its own `jalm_apps.db`. Switching the root directory in the UI dynamically rebinds the database connection to the new workspace's DB file.
+### Strategy, Skill Extraction & External AI Round-Trip (`constants.py`, `strategy.py`)
+- **Offline Role Classification**: Ordered regex rules place specific technical roles (`Machine Learning Engineer`, `Data Scientist`, `Data Engineer`, `Data Analyst`, `Cybersecurity`, etc.) before broad `Graduate Program`.
+- **Offline Industry Classification**: Matches strictly against `company_name` (never JD buzzwords like `Python` or `Databricks`) and honestly returns `"Other / Uncategorised"` when ambiguous.
+- **Offline Skill Scanner**: ~90 case-aware word-boundary regexes (safe handling for `C#`, `C++`, `.NET`, `R`, `Go`, `k8s`, `Power BI`, `Scikit-learn`).
+- **External AI Round-Trip**:
+  - `build_ai_classification_prompt()` packages unclassified roles, uncategorised companies, and up to 25 JD excerpts for ChatGPT/Claude/Gemini/Antigravity.
+  - `build_jd_skills_prompt()` batches up to **20 unextracted JDs** (~1,500 chars each), explicitly requesting custom/domain skills not in `SKILL_PATTERNS`.
+  - `parse_ai_classification_json()` strips markdown fences / prose, validates roles strictly against `CATEGORIES`, accepts custom industries, and preserves all custom skills per `app_id`.
+- **Diagnosis & Export**: `generate_bottleneck_diagnosis()` produces plain-English insights; `format_markdown_report()` exports a structured Markdown report.
 
-### Concurrency Model (WAL)
-To support two high-speed processes accessing the same SQLite database, JALM enforces **Write-Ahead Logging (WAL)**.
-- **Python side**: Configured in `app/core/database.py` with `PRAGMA journal_mode=WAL`.
-- **.NET side**: Configured in `DatabaseService.cs` with `PRAGMA busy_timeout=5000` to handle brief write locks during sync.
+### Analytics & Performance Optimisations
+- **Single-Pass `get_detailed_analytics()`**: One SQLite connection, one joined query (with interview note counts), in-memory preload of `role_mappings` and `company_industries`, sargable date filtering (`created_at >= ? AND created_at <= ?`), and optional batched Ollama calls (20 titles/request). Cut 170-app generation from `118.7 ms` to `~16 ms` (`skip_llm=True`).
+- **Live Dashboard Stats (`get_dashboard_stats()`)**: Single SQLite aggregate query replacing stale `analytics.json`.
+- **Dashboard Row Pooling (`dashboard.py`)**: Reuses 20 `AppListItem` widgets across pagination/filtering, fetches slim rows (`include_jd=False`), pushes `status`/`days` filters into SQL, and updates status dropdowns in-place.
+- **Fast Report Tables (`report_dialog.py`)**: Dark/light styled `ttk.Treeview` tables with sortable columns, automatic `#` rank re-numbering, and zebra striping (~127–478 ms full 4-tab mount).
+- **Charts (`analytics_view.py`)**: Theme-aware Matplotlib pie and auto-bucketed stacked bar charts (Day ≤45d, Week 46–180d, Month >180d); hover annotations recreated cleanly after every `ax.clear()`.
 
-### Hybrid Sync Logic
-1.  **SmartWatcher (.NET)**: Monitors the workspace at Depth 2 (`Company/Role`). It uses a **500ms debounce** to ensure that folder renames (e.g., from "New Folder") are finalized before syncing to the DB.
-2.  **Auto-Refresh (Python)**: The UI polls the database count every 10 seconds. It only triggers a full re-render if the count has changed, ensuring background syncs appear instantly without disrupting user search.
-3.  **Status Discovery (Python)**:
-    - During a **"Scan & Reload"**, JALM inspects application folders for evidence of progress (e.g., existing `interviews.txt` files).
-    - **Automatic Promotion**: If an application is marked as 'Applied' but interview notes are found on disk, the system automatically promotes the status to **'Interviewed'**.
-    - This ensures that manual file operations or external edits are correctly reflected in the application lifecycle state.
+### Window Management (`app/utils/window_mgr.py`)
+- `open_singleton_window(owner, key, factory, replace_if_tag_differs=None, set_transient=True)`: Prevents duplicate windows per button (replaces cleanly for row-level Details/Interviews when switching applications).
+- `bring_to_front(win, parent, set_transient=True)`: Sets `transient` on dialogs/popups (keeping `set_transient=False` on full standalone windows so minimise/maximise remain available), raises immediately, and performs a 250 ms post-titlebar re-lift + `-topmost` release so popups never slip behind parents on Windows.
 
-### Automated Document Generation
-The `.NET` service handles document preparation headlessly:
-- **CV/Cover Letter cloning**: Triggered instantly on folder creation. Use the Python UI's dropdown to override the default CV template with a role-specific alternative.
-- **Date Replacement**: In the Cover Letter, the service scans for the `{Date}` placeholder and injects the current date in a professional format (`10, January 2026`).
-- **Nomenclature**: Strictly follows the `[UserName]_[Type]_[RoleName].docx` convention for consistent professional branding.
-
-### Persistent Application Data
-To ensure your job data is human-readable outside of JALM, the system also mirrors key information to plain text files:
-- **`job_description.txt`**: Created during the initial "Add Application" step.
-- **`interviews.txt`**: A chronological log of all interview rounds. Each new note is appended with a sequence header and timestamp.
-
-### Analytics Engine
-Calculated in the background to keep the UI snappy:
-- **Ghosting Detection**: Applications with status `Applied` and no activity for > 30 days are flagged.
-- **Data Export**: Periodically dumps the entire database state into `applications_export.csv` for advanced tracking in spreadsheet software.
-
-### Performance Optimizations
-- **Virtual Rendering & Limit**: Shows only the 20 most recent applications by default. The "Show All" toggle enables a chunk-based renderer (`_render_chunk`) that populates the list in small batches (30 items at 20ms intervals) to maintain UI responsiveness.
-- **Search Optimization**: Queries are triggered manually via the "Search" button or "Enter" key, reducing unnecessary database load compared to live-filtering.
-- **Interactive Headers**: Dynamic sorting with visual indicators (↑/↓) using SQL `ORDER BY` on indexed columns.
-- **Throttled Resize**: Window `<Configure>` events are throttled, pausing rendering during active dragging to eliminate lag.
-
-### Analytics Visualization (`analytics_view.py`)
-- **Matplotlib Integration**: Uses `FigureCanvasTkAgg` to embed Matplotlib charts directly into the CustomTkinter window.
-- **Custom Tooltips**: Implements a manual event handler (`motion_notify_event`) to display data annotations when hovering over chart elements (wedges/bars), as `mplcursors` is not used.
-- **Calendar Dialog**: A custom `CTkToplevel` popup (`calendar_dialog.py`) providing a month-view date picker, replacing heavy external dependencies like `tkcalendar`.
-- **Instant Resizable Summary & Advanced Reporting**: Clicking **Analytics** launches a fast, resizable **Analytics Summary** modal (`analytics_summary_dialog.py`) with temporal presets, custom calendar filtering, high-level KPI cards, and unclipped funnel badges. Users can trigger the full reporting modal (`report_dialog.py`) which calculates an **Interview Rate** and **Offer Rate**, alongside an itemised **Offer Roles** breakdown table for any chosen date range.
-
-### Batch Document Export (`batch_export.py`)
-Provides a robust utility for gathering documents for external use or audits:
-- **Heuristic File Matching**: Uses keyword-based searches ("CV", "Resume", "JD", "Description") and file extension prioritization (.pdf, .docx) to find relevant job files inside user folders.
-- **Sequential Renaming**: Prevents naming collisions by appending indices based on document type (e.g., `Engineer cv 1.pdf`, `Engineer cv 2.pdf`).
-- **Conflict Management**: If the user selects a non-empty directory, JALM generates a unique subfolder (e.g., `Export_20260124_221005`) to prevent data mixing.
-
-## 🎨 UI Framework
-
-The application is built using `CustomTkinter`, a wrapper around `tkinter` that provides a modern, high-DPI compatible interface.
-
-- **SetupWizard**: A modal window for initial configuration.
-- **Dashboard**: The primary interface, utilizing `CTkScrollableFrame` for the application list.
-- **ToolTip**: A custom utility in `app/utils` that provides hover-based information for truncated text.
-
-## 🛠️ Error Handling
-
-- **Folder Integrity**: The `AppListItem` provides visual feedback (red text) if a folder is missing.
-- **Self-Cleaning & Syncing Database**: The "Scan & Reload" feature allows users to prune the database of broken records and force-sync application dates with the original folder creation time.
-- **Database Safety**: Uses SQLite's `ON DELETE CASCADE` to ensure that removing a broken application record also cleans up its associated interview logs.
+## 🛠️ Testing & Error Handling
+- **Automated Suite**: 42 pytest tests (~80% `app/core/` coverage; isolated `tmp_path` SQLite DB via `tests/conftest.py`).
+- **Folder Integrity**: Missing folders render in red; `Scan & Reload` safely prunes broken links and syncs disk updates.
+- **Cascade Safety**: `PRAGMA foreign_keys=ON` with `ON DELETE CASCADE` keeps `interviews` consistent when deleting an application.

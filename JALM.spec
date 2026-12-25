@@ -5,7 +5,7 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('C:\\Users\\Binke\\AppData\\Roaming\\Python\\Python314\\site-packages\\customtkinter', 'customtkinter/'), ('JALM.Service\\bin\\Release\\net8.0\\win-x64\\publish\\JALM.Service.exe', '.')],
+    datas=[('C:/Users/GGPC/AppData/Local/uv/cache/archive-v0/wKYAYhpOmTSSLjK4/Lib/site-packages/customtkinter', 'customtkinter')],
     hiddenimports=['PIL._tkinter_guess_binary', 'matplotlib.backends.backend_tkagg'],
     hookspath=[],
     hooksconfig={},

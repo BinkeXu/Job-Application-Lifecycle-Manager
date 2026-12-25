@@ -18,7 +18,7 @@ from app.core.config_mgr import load_config, get_active_root
 from app.core.database import (
     init_db, add_application, get_applications, get_application_by_id,
     update_application_status, update_application_job_description,
-    application_exists, count_applications_with_name, get_stats, get_interviews
+    application_exists, count_applications_with_name, get_dashboard_stats, get_interviews
 )
 from app.core.file_ops import create_application_folder, write_jalm_id, save_job_description_file
 
@@ -106,7 +106,8 @@ def handle_add(args):
             role=final_role,
             folder_path=folder_path,
             created_at=creation_time,
-            job_description=jd_content if jd_content else None
+            job_description=jd_content if jd_content else None,
+            cv_template=args.template or "Default"
         )
 
         # 3. Write hidden tracking ID
@@ -147,18 +148,32 @@ def handle_add(args):
             print(f"[ERROR] Failed to create application: {e}", file=sys.stderr)
         return 1
 
+def _parse_time_filter_days(raw_filter):
+    if not raw_filter:
+        return None
+    text = str(raw_filter).strip().lower()
+    if text in ("all", "all time", ""):
+        return None
+    text = text.replace("days", "").replace("day", "").strip()
+    if text.isdigit():
+        return int(text)
+    return None
+
 def handle_list(args):
     init_db()
     search_q = getattr(args, "search", None) or getattr(args, "query", None)
     company_q = getattr(args, "company", None)
     role_q = getattr(args, "role", None)
     status_q = getattr(args, "status", None)
+    days_q = _parse_time_filter_days(getattr(args, "time_filter", None))
 
     apps = get_applications(
         search_query=search_q,
         company=company_q,
         role=role_q,
-        status=status_q
+        status=status_q,
+        days=days_q,
+        include_jd=False
     )
 
     if args.limit and args.limit > 0:
@@ -280,25 +295,15 @@ def handle_set_jd(args):
 
 def handle_stats(args):
     init_db()
-    total, active = get_stats()
-    
-    # Read ghosted count if analytics.json exists in active root
-    ghosted = 0
+    s = get_dashboard_stats()
     root = get_active_root()
-    if root:
-        an_file = os.path.join(root, "analytics.json")
-        if os.path.exists(an_file):
-            try:
-                with open(an_file, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    ghosted = data.get("Ghosted", 0)
-            except Exception:
-                pass
 
     stats_data = {
-        "total_applications": total,
-        "active_interviews": active,
-        "ghosted_30d": ghosted,
+        "total_applications": s["total"],
+        "active_interviews": s["active"],
+        "offers": s["offers"],
+        "ghosted_30d": s["ghosted_30d"],
+        "stale_applied_30d": s["stale_applied_30d"],
         "active_root": root
     }
 
@@ -307,9 +312,10 @@ def handle_stats(args):
     else:
         print("=== JALM Workspace Stats ===")
         print(f"Applications Root: {root or '(None)'}")
-        print(f"Total Apps:        {total}")
-        print(f"Active (OA/HR/Int):{active}")
-        print(f"Ghosted (30d+):    {ghosted}")
+        print(f"Total Apps:        {s['total']}")
+        print(f"Active (OA/HR/Int):{s['active']}")
+        print(f"Offers:            {s['offers']}")
+        print(f"Ghosted (30d+):    {s['ghosted_30d']} ({s['stale_applied_30d']} stale Applied)")
 
     return 0
 
@@ -338,6 +344,7 @@ def build_parser():
     p_list.add_argument("-c", "--company", help="Search/filter specifically by company name")
     p_list.add_argument("-r", "--role", help="Search/filter specifically by role title")
     p_list.add_argument("--status", help="Filter by status")
+    p_list.add_argument("--time-filter", help="Filter by recent window (e.g. '7 Days', '30 Days', or integer days)")
     p_list.add_argument("--json", action="store_true", help="Output machine-readable JSON")
 
     # Command: search
